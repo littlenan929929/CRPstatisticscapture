@@ -402,7 +402,7 @@
         <!-- Pie Chart + Legend Breakdown + Email Card -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Pie Chart Card -->
-          <div class="lg:col-span-7 p-5 rounded-xl border border-slate-200 bg-white">
+          <div class="lg:col-span-12 p-5 rounded-xl border border-slate-200 bg-white">
             <div class="flex items-center justify-between mb-4">
               <h3 class="text-sm font-semibold text-slate-800">Category Distribution</h3>
               <span id="chartMonthLabel" class="text-xs font-medium text-slate-500"></span>
@@ -422,37 +422,53 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
 
-          <!-- Email Summary Panel -->
-          <div class="lg:col-span-5 p-5 rounded-xl border border-teal-200 bg-teal-50/40 space-y-4">
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0 text-base">
-                ✉️
-              </div>
-              <div>
-                <h3 class="text-sm font-semibold text-slate-900">Email Monthly Summary</h3>
-                <p class="text-xs text-slate-600 mt-0.5">
-                  Recipient: <span class="font-semibold text-slate-800">littlenan929929@gmail.com</span>
-                </p>
-              </div>
+    <!-- 4. SHARE / EMAIL MONTHLY SUMMARY (MANUAL SEND ONLY) -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 bg-teal-50/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center text-sm">✉️</span>
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold text-slate-900">4. Share / Email Monthly Summary (Manual Send Only)</h2>
+            <p class="text-xs text-slate-500">Review the formatted report below, then prepare an email or copy the text.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-5">
+        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs leading-relaxed text-amber-900">
+          <strong>Manual Send Only:</strong> Static GitHub Pages sites run purely in the browser and cannot send emails automatically in the background. Please use <strong>Prepare Email</strong> or <strong>Copy Summary Text</strong> below to send your monthly report.
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Recipient & Action Buttons -->
+          <div class="lg:col-span-5 space-y-4">
+            <div>
+              <label for="emailRecipient" class="block text-xs font-semibold text-slate-700 mb-1.5">Recipient Email</label>
+              <input id="emailRecipient" type="email" value="littlenan929929@gmail.com"
+                class="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500" />
             </div>
 
             <div class="flex flex-col sm:flex-row lg:flex-col gap-2.5">
               <button id="btnPrepareEmail" type="button"
                 class="w-full px-4 py-2.5 text-sm font-semibold rounded-xl bg-teal-600 text-white hover:bg-teal-700 transition cursor-pointer shadow-sm">
-                Prepare Email (mailto)
+                Prepare Email
               </button>
               <button id="btnCopySummary" type="button"
                 class="w-full px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
                 Copy Summary Text
               </button>
             </div>
+          </div>
 
-            <div class="p-3 rounded-lg bg-white/80 border border-teal-100 text-[11px] leading-relaxed text-slate-600">
-              <strong class="text-slate-800">Note on Scheduled Sending:</strong>
-              Static GitHub Pages sites run purely in the browser and cannot automatically send scheduled emails at
-              <span class="font-mono">23:59:59</span> on the last day of each month without a backend service or scheduled workflow (such as GitHub Actions, EmailJS, or Google Apps Script). Use the buttons above to export or email your report manually.
-            </div>
+          <!-- Live Preview Textarea -->
+          <div class="lg:col-span-7">
+            <label for="summaryPreview" class="block text-xs font-semibold text-slate-700 mb-1.5">Live Summary Preview</label>
+            <textarea id="summaryPreview" rows="11" readonly
+              class="w-full p-3.5 text-xs sm:text-sm font-mono rounded-xl border border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-y"></textarea>
           </div>
         </div>
       </div>
@@ -791,6 +807,12 @@
         `;
       }).join('');
 
+      // Update live summary preview textarea
+      const previewEl = document.getElementById('summaryPreview');
+      if (previewEl) {
+        previewEl.value = buildSummaryText(monthStr);
+      }
+
       if (stats.grandTotal === 0) {
         emptyOverlay.classList.remove('hidden');
       } else {
@@ -1015,13 +1037,15 @@
       document.getElementById('btnPrepareEmail').addEventListener('click', () => {
         const monthStr = monthInput.value;
         const monthLabel = formatMonthLabel(monthStr);
+        const recipient = (document.getElementById('emailRecipient').value || TARGET_EMAIL).trim();
         const subject = encodeURIComponent(`CRP Monthly Summary - ${monthLabel}`);
         const body = encodeURIComponent(buildSummaryText(monthStr));
-        window.location.href = `mailto:${TARGET_EMAIL}?subject=${subject}&body=${body}`;
+        window.location.href = `mailto:${recipient}?subject=${subject}&body=${body}`;
       });
 
       // Copy Summary Text (using execCommand for iframe compatibility)
-      document.getElementById('btnCopySummary').addEventListener('click', () => {
+      const copyBtn = document.getElementById('btnCopySummary');
+      copyBtn.addEventListener('click', () => {
         const text = buildSummaryText(monthInput.value);
         const textarea = document.createElement('textarea');
         textarea.value = text;
@@ -1031,6 +1055,9 @@
         textarea.select();
         try {
           document.execCommand('copy');
+          const originalLabel = copyBtn.textContent;
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = originalLabel; }, 2000);
           showToast('Monthly summary copied to clipboard!');
         } catch (err) {
           showToast('Could not copy text.', true);
