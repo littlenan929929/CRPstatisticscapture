@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRP Statistic Capture</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js for Monthly Summary Pie Chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* Base typography & smooth scrolling */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Custom Range Slider Container */
+    .emoji-slider-wrapper {
+      position: relative;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Track styling */
+    .emoji-slider-input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+      cursor: pointer;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Hide native thumb so our floating circular emoji thumb sits cleanly on top */
+    .emoji-slider-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: transparent;
+      cursor: grab;
+    }
+    .emoji-slider-input::-moz-range-thumb {
+      width: 36px;
+      height: 36px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      cursor: grab;
+    }
+
+    /* Floating circular emoji handle synced via JS */
+    .emoji-thumb {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 2.5px solid #0d9488;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      pointer-events: none;
+      z-index: 3;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .emoji-slider-input:active + .emoji-thumb,
+    .emoji-slider-input:focus + .emoji-thumb {
+      transform: translate(-50%, -50%) scale(1.1);
+      box-shadow: 0 6px 14px rgba(13, 148, 136, 0.28);
+    }
+
+    /* Accent ring variants per category */
+    .thumb-cardiac { border-color: #eab308; }
+    .thumb-pulmonary { border-color: #2563eb; }
+    .thumb-prehab { border-color: #ec4899; }
+    .thumb-education { border-color: #f97316; }
+
+    /* Toast animation */
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-show {
+      animation: slideUpFade 0.25s ease-out forwards;
+    }
+
+    /* Clean scrollbar for responsive tables */
+    .table-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-14">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm text-lg font-bold">
+          CRP
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">CRP Statistic Capture</h1>
+          <p class="text-xs text-slate-500">Cardiac, Pulmonary, Prehab &amp; Education Case Tracker</p>
+        </div>
+      </div>
+
+      <!-- Data Backup / Utility Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnSampleData" type="button"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          Load Sample Data
+        </button>
+        <button id="btnExportJson" type="button"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg border border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 transition cursor-pointer">
+          Export JSON
+        </button>
+        <label class="px-3 py-1.5 text-xs font-medium rounded-lg border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition cursor-pointer">
+          Import JSON
+          <input id="inputImportJson" type="file" accept="application/json,.json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
+
+    <!-- 1. DATA INPUT SECTION -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold text-slate-900">1. Daily Data Input</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Select a date to add a new record or amend a past entry.</p>
+        </div>
+
+        <!-- Date Picker + Status Badge -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span id="entryStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            New Entry
+          </span>
+          <input id="entryDate" type="date"
+            class="px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500" />
+        </div>
+      </div>
+
+      <form id="dataForm" class="p-5 sm:p-6 space-y-6">
+        <!-- Slider Rows Grid -->
+        <div class="space-y-5">
+
+          <!-- CARDIAC ROW -->
+          <div class="p-4 rounded-xl border border-yellow-200 bg-yellow-50/40 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-3 flex items-center justify-between md:justify-start gap-2.5">
+              <span class="text-2xl" aria-hidden="true">❤️</span>
+              <div>
+                <div class="text-sm font-semibold text-slate-800">Cardiac</div>
+                <div class="text-xs text-slate-500">Old Case (0–10)</div>
+              </div>
+              <span id="valOldCardiac" class="md:hidden px-2.5 py-1 rounded-lg bg-yellow-100 text-yellow-800 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-5 flex items-center gap-3">
+              <span class="text-xs font-medium text-slate-400 w-3 text-center">0</span>
+              <div class="emoji-slider-wrapper flex-1">
+                <input id="oldCardiac" type="range" min="0" max="10" step="1" value="0" class="emoji-slider-input" data-thumb="thumbCardiac" data-color="#eab308" />
+                <div id="thumbCardiac" class="emoji-thumb thumb-cardiac" aria-hidden="true">❤️</div>
+              </div>
+              <span class="text-xs font-medium text-slate-400 w-5 text-center">10</span>
+              <span id="valOldCardiacDesktop" class="hidden md:inline-flex min-w-[2.25rem] justify-center px-2 py-1 rounded-lg bg-yellow-100 text-yellow-800 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-4 flex items-center justify-between md:justify-end gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-yellow-200">
+              <label for="newCardiac" class="text-sm font-medium text-slate-700 whitespace-nowrap">New Case</label>
+              <input id="newCardiac" type="number" min="0" max="99" value="0"
+                class="w-24 px-3 py-2 text-center text-sm font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" />
+            </div>
+          </div>
+
+          <!-- PULMONARY ROW -->
+          <div class="p-4 rounded-xl border border-blue-200 bg-blue-50/40 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-3 flex items-center justify-between md:justify-start gap-2.5">
+              <span class="text-2xl" aria-hidden="true">🫁</span>
+              <div>
+                <div class="text-sm font-semibold text-slate-800">Pulmonary</div>
+                <div class="text-xs text-slate-500">Old Case (0–10)</div>
+              </div>
+              <span id="valOldPulmonary" class="md:hidden px-2.5 py-1 rounded-lg bg-blue-100 text-blue-700 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-5 flex items-center gap-3">
+              <span class="text-xs font-medium text-slate-400 w-3 text-center">0</span>
+              <div class="emoji-slider-wrapper flex-1">
+                <input id="oldPulmonary" type="range" min="0" max="10" step="1" value="0" class="emoji-slider-input" data-thumb="thumbPulmonary" data-color="#2563eb" />
+                <div id="thumbPulmonary" class="emoji-thumb thumb-pulmonary" aria-hidden="true">🫁</div>
+              </div>
+              <span class="text-xs font-medium text-slate-400 w-5 text-center">10</span>
+              <span id="valOldPulmonaryDesktop" class="hidden md:inline-flex min-w-[2.25rem] justify-center px-2 py-1 rounded-lg bg-blue-100 text-blue-700 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-4 flex items-center justify-between md:justify-end gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-blue-200">
+              <label for="newPulmonary" class="text-sm font-medium text-slate-700 whitespace-nowrap">New Case</label>
+              <input id="newPulmonary" type="number" min="0" max="99" value="0"
+                class="w-24 px-3 py-2 text-center text-sm font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+            </div>
+          </div>
+
+          <!-- PREHAB ROW -->
+          <div class="p-4 rounded-xl border border-pink-200 bg-pink-50/40 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-3 flex items-center justify-between md:justify-start gap-2.5">
+              <span class="text-2xl" aria-hidden="true">🔪</span>
+              <div>
+                <div class="text-sm font-semibold text-slate-800">Prehab</div>
+                <div class="text-xs text-slate-500">Old Case (0–10)</div>
+              </div>
+              <span id="valOldPrehab" class="md:hidden px-2.5 py-1 rounded-lg bg-pink-100 text-pink-700 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-5 flex items-center gap-3">
+              <span class="text-xs font-medium text-slate-400 w-3 text-center">0</span>
+              <div class="emoji-slider-wrapper flex-1">
+                <input id="oldPrehab" type="range" min="0" max="10" step="1" value="0" class="emoji-slider-input" data-thumb="thumbPrehab" data-color="#ec4899" />
+                <div id="thumbPrehab" class="emoji-thumb thumb-prehab" aria-hidden="true">🔪</div>
+              </div>
+              <span class="text-xs font-medium text-slate-400 w-5 text-center">10</span>
+              <span id="valOldPrehabDesktop" class="hidden md:inline-flex min-w-[2.25rem] justify-center px-2 py-1 rounded-lg bg-pink-100 text-pink-700 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-4 flex items-center justify-between md:justify-end gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-pink-200">
+              <label for="newPrehab" class="text-sm font-medium text-slate-700 whitespace-nowrap">New Case</label>
+              <input id="newPrehab" type="number" min="0" max="99" value="0"
+                class="w-24 px-3 py-2 text-center text-sm font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" />
+            </div>
+          </div>
+
+          <!-- EDUCATION ROW -->
+          <div class="p-4 rounded-xl border border-orange-200 bg-orange-50/40 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-3 flex items-center justify-between md:justify-start gap-2.5">
+              <span class="text-2xl" aria-hidden="true">📚</span>
+              <div>
+                <div class="text-sm font-semibold text-slate-800">Education</div>
+                <div class="text-xs text-slate-500">Sessions (0–4)</div>
+              </div>
+              <span id="valEducation" class="md:hidden px-2.5 py-1 rounded-lg bg-orange-100 text-orange-700 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-5 flex items-center gap-3">
+              <span class="text-xs font-medium text-slate-400 w-3 text-center">0</span>
+              <div class="emoji-slider-wrapper flex-1">
+                <input id="education" type="range" min="0" max="4" step="1" value="0" class="emoji-slider-input" data-thumb="thumbEducation" data-color="#f97316" />
+                <div id="thumbEducation" class="emoji-thumb thumb-education" aria-hidden="true">📚</div>
+              </div>
+              <span class="text-xs font-medium text-slate-400 w-5 text-center">4</span>
+              <span id="valEducationDesktop" class="hidden md:inline-flex min-w-[2.25rem] justify-center px-2 py-1 rounded-lg bg-orange-100 text-orange-700 font-bold text-sm">0</span>
+            </div>
+
+            <div class="md:col-span-4 flex items-center justify-between md:justify-end">
+              <span class="text-xs text-slate-500 italic">No "New Case" field required</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Form Actions -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="text-xs text-slate-500">
+            Selected Date Day Total:
+            <span id="liveDayTotal" class="font-bold text-slate-800 text-sm ml-1">0</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button id="btnDeleteEntry" type="button"
+              class="hidden px-4 py-2.5 text-sm font-medium rounded-xl border border-rose-200 text-rose-600 bg-white hover:bg-rose-50 transition cursor-pointer">
+              Delete Date
+            </button>
+            <button id="btnSaveEntry" type="submit"
+              class="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold rounded-xl bg-teal-600 text-white shadow-sm hover:bg-teal-700 active:scale-[0.99] transition cursor-pointer">
+              Save / Update Entry
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- 2. WEEKLY REPORT SECTION -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold text-slate-900">2. Weekly Report (Mon–Fri)</h2>
+          <p id="weeklyRangeLabel" class="text-xs text-slate-500 mt-0.5">Loading week range...</p>
+        </div>
+        <span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-200/70 text-slate-600 self-start sm:self-auto">
+          Synced with selected date's week
+        </span>
+      </div>
+
+      <div class="p-4 sm:p-6">
+        <div class="overflow-x-auto table-scroll rounded-xl border border-slate-200">
+          <table class="w-full text-sm text-left border-collapse min-w-[600px]">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="py-3 px-4 font-semibold">Category</th>
+                <th id="thMon" class="py-3 px-3 text-center font-semibold">Mon</th>
+                <th id="thTue" class="py-3 px-3 text-center font-semibold">Tue</th>
+                <th id="thWed" class="py-3 px-3 text-center font-semibold">Wed</th>
+                <th id="thThu" class="py-3 px-3 text-center font-semibold">Thu</th>
+                <th id="thFri" class="py-3 px-3 text-center font-semibold">Fri</th>
+                <th class="py-3 px-4 text-center font-semibold bg-teal-700">Total</th>
+              </tr>
+            </thead>
+            <tbody id="weeklyTableBody" class="divide-y divide-slate-200 bg-white">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+                <td class="py-3 px-4">Daily Total</td>
+                <td id="footMon" class="py-3 px-3 text-center">0</td>
+                <td id="footTue" class="py-3 px-3 text-center">0</td>
+                <td id="footWed" class="py-3 px-3 text-center">0</td>
+                <td id="footThu" class="py-3 px-3 text-center">0</td>
+                <td id="footFri" class="py-3 px-3 text-center">0</td>
+                <td id="footWeekTotal" class="py-3 px-4 text-center bg-teal-600 text-white text-base">0</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. MONTHLY SUMMARY SECTION -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold text-slate-900">3. Monthly Summary</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Choose a month to review totals, Thursday count, and category breakdown.</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="summaryMonth" class="text-xs font-medium text-slate-600">Select Month:</label>
+          <input id="summaryMonth" type="month"
+            class="px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500" />
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-6">
+        <!-- 4 Summary Metric Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50">
+            <div class="text-xs font-medium text-slate-500">1. Total Number</div>
+            <div id="statTotal" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">0</div>
+            <div class="text-[11px] text-slate-400 mt-1">All categories combined</div>
+          </div>
+
+          <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60">
+            <div class="text-xs font-medium text-emerald-700">2. Total New Cases</div>
+            <div id="statNew" class="text-2xl sm:text-3xl font-bold text-emerald-800 mt-1">0</div>
+            <div class="text-[11px] text-emerald-600/80 mt-1">Cardiac + Pulmonary + Prehab</div>
+          </div>
+
+          <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/60">
+            <div class="text-xs font-medium text-sky-700">3. Total Old Cases</div>
+            <div id="statOld" class="text-2xl sm:text-3xl font-bold text-sky-800 mt-1">0</div>
+            <div class="text-[11px] text-sky-600/80 mt-1">Cardiac + Pulmonary + Prehab</div>
+          </div>
+
+          <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/60">
+            <div class="text-xs font-medium text-amber-700">4. Thursday Cases</div>
+            <div id="statThursday" class="text-2xl sm:text-3xl font-bold text-amber-800 mt-1">0</div>
+            <div class="text-[11px] text-amber-600/80 mt-1">Excludes Education on Thu</div>
+          </div>
+        </div>
+
+        <!-- Pie Chart + Legend Breakdown + Email Card -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Pie Chart Card -->
+          <div class="lg:col-span-7 p-5 rounded-xl border border-slate-200 bg-white">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-sm font-semibold text-slate-800">Category Distribution</h3>
+              <span id="chartMonthLabel" class="text-xs font-medium text-slate-500"></span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
+              <div class="relative w-full max-w-[260px] mx-auto aspect-square">
+                <canvas id="monthlyPieChart"></canvas>
+                <div id="chartEmptyOverlay" class="hidden absolute inset-0 flex flex-col items-center justify-center rounded-full bg-slate-50 border border-dashed border-slate-300 text-slate-400 text-xs text-center p-4">
+                  No records saved for this month yet.
+                </div>
+              </div>
+
+              <!-- Detailed Legend with Count & Percentage -->
+              <div id="chartLegendList" class="space-y-2.5 text-sm">
+                <!-- Populated dynamically via JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Email Summary Panel -->
+          <div class="lg:col-span-5 p-5 rounded-xl border border-teal-200 bg-teal-50/40 space-y-4">
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0 text-base">
+                ✉️
+              </div>
+              <div>
+                <h3 class="text-sm font-semibold text-slate-900">Email Monthly Summary</h3>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Recipient: <span class="font-semibold text-slate-800">littlenan929929@gmail.com</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row lg:flex-col gap-2.5">
+              <button id="btnPrepareEmail" type="button"
+                class="w-full px-4 py-2.5 text-sm font-semibold rounded-xl bg-teal-600 text-white hover:bg-teal-700 transition cursor-pointer shadow-sm">
+                Prepare Email (mailto)
+              </button>
+              <button id="btnCopySummary" type="button"
+                class="w-full px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                Copy Summary Text
+              </button>
+            </div>
+
+            <div class="p-3 rounded-lg bg-white/80 border border-teal-100 text-[11px] leading-relaxed text-slate-600">
+              <strong class="text-slate-800">Note on Scheduled Sending:</strong>
+              Static GitHub Pages sites run purely in the browser and cannot automatically send scheduled emails at
+              <span class="font-mono">23:59:59</span> on the last day of each month without a backend service or scheduled workflow (such as GitHub Actions, EmailJS, or Google Apps Script). Use the buttons above to export or email your report manually.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg toast-show">
+    Saved successfully!
+  </div>
+
+  <!-- Footer -->
+  <footer class="max-w-6xl mx-auto px-4 sm:px-6 mt-10 text-center text-xs text-slate-400">
+    Data is stored locally in your browser via <code class="bg-slate-200/70 px-1.5 py-0.5 rounded text-slate-600">localStorage</code>. Use Export JSON regularly for backups.
+  </footer>
+
+  <script>
+    /*************************************************************************
+     * CRP Statistic Capture - Application Logic
+     * Storage Schema in localStorage under key "crp_stats_records_v1":
+     * {
+     *   "YYYY-MM-DD": {
+     *     oldCardiac: Number,
+     *     newCardiac: Number,
+     *     oldPulmonary: Number,
+     *     newPulmonary: Number,
+     *     oldPrehab: Number,
+     *     newPrehab: Number,
+     *     education: Number
+     *   }
+     * }
+     *************************************************************************/
+
+    const STORAGE_KEY = 'crp_stats_records_v1';
+    const TARGET_EMAIL = 'littlenan929929@gmail.com';
+    let pieChartInstance = null;
+
+    // Helper: format Date object to YYYY-MM-DD in local time
+    function formatDateLocal(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Helper: parse YYYY-MM-DD to local Date object (avoids UTC offset shifts)
+    function parseDateLocal(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    // Helper: load all records from localStorage safely
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (err) {
+        console.error('Failed to read localStorage:', err);
+        return {};
+      }
+    }
+
+    // Helper: save all records to localStorage
+    function saveRecords(records) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      } catch (err) {
+        console.error('Failed to save to localStorage:', err);
+        showToast('Error saving data to localStorage.', true);
+      }
+    }
+
+    // Helper: display brief toast notification
+    let toastTimer = null;
+    function showToast(message, isError = false) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.className = `fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg toast-show ${
+        isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'
+      }`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    // Sync custom emoji thumb position and track fill gradient
+    function updateSliderVisual(inputEl) {
+      const min = Number(inputEl.min);
+      const max = Number(inputEl.max);
+      const val = Number(inputEl.value);
+      const percent = ((val - min) / (max - min)) * 100;
+      const thumbId = inputEl.getAttribute('data-thumb');
+      const color = inputEl.getAttribute('data-color') || '#0d9488';
+      const thumb = document.getElementById(thumbId);
+
+      // Account for 38px thumb width so center tracks cleanly with slider edges
+      if (thumb) {
+        thumb.style.left = `calc(${percent}% + (${18 - percent * 0.36}px))`;
+      }
+      inputEl.style.background = `linear-gradient(to right, ${color} 0%, ${color} ${percent}%, #e2e8f0 ${percent}%, #e2e8f0 100%)`;
+    }
+
+    // Update live numeric badges & selected date day total
+    function updateFormLiveReadouts() {
+      const oldCardiac = Number(document.getElementById('oldCardiac').value) || 0;
+      const newCardiac = Math.max(0, Number(document.getElementById('newCardiac').value) || 0);
+      const oldPulmonary = Number(document.getElementById('oldPulmonary').value) || 0;
+      const newPulmonary = Math.max(0, Number(document.getElementById('newPulmonary').value) || 0);
+      const oldPrehab = Number(document.getElementById('oldPrehab').value) || 0;
+      const newPrehab = Math.max(0, Number(document.getElementById('newPrehab').value) || 0);
+      const education = Number(document.getElementById('education').value) || 0;
+
+      document.getElementById('valOldCardiac').textContent = oldCardiac;
+      document.getElementById('valOldCardiacDesktop').textContent = oldCardiac;
+      document.getElementById('valOldPulmonary').textContent = oldPulmonary;
+      document.getElementById('valOldPulmonaryDesktop').textContent = oldPulmonary;
+      document.getElementById('valOldPrehab').textContent = oldPrehab;
+      document.getElementById('valOldPrehabDesktop').textContent = oldPrehab;
+      document.getElementById('valEducation').textContent = education;
+      document.getElementById('valEducationDesktop').textContent = education;
+
+      const dayTotal = oldCardiac + newCardiac + oldPulmonary + newPulmonary + oldPrehab + newPrehab + education;
+      document.getElementById('liveDayTotal').textContent = dayTotal;
+
+      document.querySelectorAll('.emoji-slider-input').forEach(updateSliderVisual);
+    }
+
+    // Load form values for a given YYYY-MM-DD date
+    function loadDateIntoForm(dateStr) {
+      const records = loadRecords();
+      const entry = records[dateStr];
+      const badge = document.getElementById('entryStatusBadge');
+      const deleteBtn = document.getElementById('btnDeleteEntry');
+
+      if (entry) {
+        document.getElementById('oldCardiac').value = entry.oldCardiac ?? 0;
+        document.getElementById('newCardiac').value = entry.newCardiac ?? 0;
+        document.getElementById('oldPulmonary').value = entry.oldPulmonary ?? 0;
+        document.getElementById('newPulmonary').value = entry.newPulmonary ?? 0;
+        document.getElementById('oldPrehab').value = entry.oldPrehab ?? 0;
+        document.getElementById('newPrehab').value = entry.newPrehab ?? 0;
+        document.getElementById('education').value = entry.education ?? 0;
+
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Editing Saved Record';
+        deleteBtn.classList.remove('hidden');
+      } else {
+        document.getElementById('oldCardiac').value = 0;
+        document.getElementById('newCardiac').value = 0;
+        document.getElementById('oldPulmonary').value = 0;
+        document.getElementById('newPulmonary').value = 0;
+        document.getElementById('oldPrehab').value = 0;
+        document.getElementById('newPrehab').value = 0;
+        document.getElementById('education').value = 0;
+
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>New Entry';
+        deleteBtn.classList.add('hidden');
+      }
+
+      updateFormLiveReadouts();
+    }
+
+    // Compute Monday–Friday dates for the week containing anchorDateStr
+    function getMonToFriDates(anchorDateStr) {
+      const anchor = parseDateLocal(anchorDateStr);
+      const dayOfWeek = anchor.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const monday = new Date(anchor);
+      monday.setDate(anchor.getDate() + diffToMonday);
+
+      const days = [];
+      for (let i = 0; i < 5; i++) {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        days.push(d);
+      }
+      return days;
+    }
+
+    // Render Weekly Report Table (Mon–Fri)
+    function renderWeeklyReport(anchorDateStr) {
+      const records = loadRecords();
+      const weekDates = getMonToFriDates(anchorDateStr);
+      const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+      const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      // Update range label
+      const first = weekDates[0];
+      const last = weekDates[4];
+      document.getElementById('weeklyRangeLabel').textContent =
+        `Mon ${monthShort[first.getMonth()]} ${first.getDate()} – Fri ${monthShort[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
+
+      // Update header dates
+      weekDates.forEach((d, idx) => {
+        const th = document.getElementById(`th${dayNames[idx]}`);
+        th.innerHTML = `${dayNames[idx]}<div class="text-[11px] font-normal text-slate-300">${d.getMonth() + 1}/${d.getDate()}</div>`;
+      });
+
+      const rows = [
+        { key: 'newCardiac', label: '❤️ New Cardiac', color: '#eab308' },
+        { key: 'oldCardiac', label: '<span class="pl-6 text-slate-600">Old Cardiac</span>', color: '#eab308' },
+        { key: 'newPulmonary', label: '🫁 New Pulmonary', color: '#2563eb' },
+        { key: 'oldPulmonary', label: '<span class="pl-6 text-slate-600">Old Pulmonary</span>', color: '#2563eb' },
+        { key: 'newPrehab', label: '🔪 New Prehab', color: '#ec4899' },
+        { key: 'oldPrehab', label: '<span class="pl-6 text-slate-600">Old Prehab</span>', color: '#ec4899' },
+        { key: 'education', label: '📚 Education', color: '#f97316' }
+      ];
+
+      const dailyTotals = [0, 0, 0, 0, 0];
+      let weekTotal = 0;
+
+      const tbody = document.getElementById('weeklyTableBody');
+      tbody.innerHTML = rows.map(row => {
+        let rowTotal = 0;
+        const cells = weekDates.map((d, idx) => {
+          const key = formatDateLocal(d);
+          const val = records[key] ? (Number(records[key][row.key]) || 0) : 0;
+          rowTotal += val;
+          dailyTotals[idx] += val;
+          const highlight = val > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400';
+          return `<td class="py-2.5 px-3 text-center ${highlight}">${val}</td>`;
+        }).join('');
+
+        weekTotal += rowTotal;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2.5 px-4 font-medium text-slate-800 whitespace-nowrap" style="border-left: 4px solid ${row.color};">${row.label}</td>
+            ${cells}
+            <td class="py-2.5 px-4 text-center font-bold text-teal-700 bg-teal-50/60">${rowTotal}</td>
+          </tr>
+        `;
+      }).join('');
+
+      dayNames.forEach((name, idx) => {
+        document.getElementById(`foot${name}`).textContent = dailyTotals[idx];
+      });
+      document.getElementById('footWeekTotal').textContent = weekTotal;
+    }
+
+    // Calculate Monthly Summary Stats for YYYY-MM
+    function computeMonthlyStats(monthStr) {
+      const records = loadRecords();
+      let newCardiac = 0, oldCardiac = 0;
+      let newPulmonary = 0, oldPulmonary = 0;
+      let newPrehab = 0, oldPrehab = 0;
+      let education = 0;
+      let thursdayCasesNoEdu = 0;
+
+      Object.keys(records).forEach(dateKey => {
+        if (!dateKey.startsWith(monthStr)) return;
+        const r = records[dateKey];
+        const nc = Number(r.newCardiac) || 0;
+        const oc = Number(r.oldCardiac) || 0;
+        const np = Number(r.newPulmonary) || 0;
+        const op = Number(r.oldPulmonary) || 0;
+        const npr = Number(r.newPrehab) || 0;
+        const opr = Number(r.oldPrehab) || 0;
+        const edu = Number(r.education) || 0;
+
+        newCardiac += nc;
+        oldCardiac += oc;
+        newPulmonary += np;
+        oldPulmonary += op;
+        newPrehab += npr;
+        oldPrehab += opr;
+        education += edu;
+
+        // Check if date is Thursday (getDay() === 4); exclude Education
+        const dateObj = parseDateLocal(dateKey);
+        if (dateObj.getDay() === 4) {
+          thursdayCasesNoEdu += (nc + oc + np + op + npr + opr);
+        }
+      });
+
+      const cardiacTotal = newCardiac + oldCardiac;
+      const pulmonaryTotal = newPulmonary + oldPulmonary;
+      const prehabTotal = newPrehab + oldPrehab;
+      const totalNew = newCardiac + newPulmonary + newPrehab;
+      const totalOld = oldCardiac + oldPulmonary + oldPrehab;
+      const grandTotal = cardiacTotal + pulmonaryTotal + prehabTotal + education;
+
+      return {
+        monthStr,
+        grandTotal,
+        totalNew,
+        totalOld,
+        thursdayCasesNoEdu,
+        categories: [
+          { name: 'Cardiac', emoji: '❤️', value: cardiacTotal, color: '#eab308' },
+          { name: 'Pulmonary', emoji: '🫁', value: pulmonaryTotal, color: '#2563eb' },
+          { name: 'Prehab', emoji: '🔪', value: prehabTotal, color: '#ec4899' },
+          { name: 'Education', emoji: '📚', value: education, color: '#f97316' }
+        ]
+      };
+    }
+
+    // Format human-readable month label (e.g., "January 2027")
+    function formatMonthLabel(monthStr) {
+      if (!monthStr) return '';
+      const [y, m] = monthStr.split('-').map(Number);
+      const d = new Date(y, m - 1, 1);
+      return d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+    }
+
+    // Render Monthly Summary Cards, Pie Chart & Legend
+    function renderMonthlySummary(monthStr) {
+      const stats = computeMonthlyStats(monthStr);
+      const monthLabel = formatMonthLabel(monthStr);
+
+      document.getElementById('statTotal').textContent = stats.grandTotal;
+      document.getElementById('statNew').textContent = stats.totalNew;
+      document.getElementById('statOld').textContent = stats.totalOld;
+      document.getElementById('statThursday').textContent = stats.thursdayCasesNoEdu;
+      document.getElementById('chartMonthLabel').textContent = monthLabel;
+
+      const emptyOverlay = document.getElementById('chartEmptyOverlay');
+      const legendList = document.getElementById('chartLegendList');
+
+      // Render legend with exact numbers & % of total
+      legendList.innerHTML = stats.categories.map(cat => {
+        const pct = stats.grandTotal > 0 ? ((cat.value / stats.grandTotal) * 100).toFixed(1) : '0.0';
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${cat.color};"></span>
+              <span class="font-medium text-slate-700">${cat.emoji} ${cat.name}</span>
+            </div>
+            <div class="text-right">
+              <span class="font-bold text-slate-900">${cat.value}</span>
+              <span class="text-xs text-slate-500 ml-1">(${pct}%)</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (stats.grandTotal === 0) {
+        emptyOverlay.classList.remove('hidden');
+      } else {
+        emptyOverlay.classList.add('hidden');
+      }
+
+      // Render or update Chart.js Pie Chart
+      const ctx = document.getElementById('monthlyPieChart').getContext('2d');
+      const dataValues = stats.categories.map(c => c.value);
+      const bgColors = stats.categories.map(c => c.color);
+      const labels = stats.categories.map(c => c.name);
+
+      if (pieChartInstance) {
+        pieChartInstance.data.datasets[0].data = dataValues;
+        pieChartInstance.update();
+      } else {
+        pieChartInstance = new Chart(ctx, {
+          type: 'pie',
+          data: {
+            labels: labels,
+            datasets: [{
+              data: dataValues,
+              backgroundColor: bgColors,
+              borderColor: '#ffffff',
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function(context) {
+                    const value = context.parsed || 0;
+                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+                    return ` ${context.label}: ${value} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    // Build formatted plain-text monthly summary for email & clipboard
+    function buildSummaryText(monthStr) {
+      const stats = computeMonthlyStats(monthStr);
+      const monthLabel = formatMonthLabel(monthStr);
+      const breakdownLines = stats.categories.map(cat => {
+        const pct = stats.grandTotal > 0 ? ((cat.value / stats.grandTotal) * 100).toFixed(1) : '0.0';
+        return `- ${cat.name}: ${cat.value} (${pct}%)`;
+      }).join('\n');
+
+      return [
+        `CRP Monthly Statistic Summary - ${monthLabel}`,
+        `=============================================`,
+        `1. Total Number: ${stats.grandTotal}`,
+        `2. Total New Cases: ${stats.totalNew}`,
+        `3. Total Old Cases: ${stats.totalOld}`,
+        `4. Total Cases on Thursday (excl. Education): ${stats.thursdayCasesNoEdu}`,
+        ``,
+        `Category Breakdown:`,
+        breakdownLines,
+        ``,
+        `Generated from CRP Statistic Capture`
+      ].join('\n');
+    }
+
+    // Refresh all views after any data change
+    function refreshAll() {
+      const selectedDate = document.getElementById('entryDate').value;
+      const selectedMonth = document.getElementById('summaryMonth').value;
+      renderWeeklyReport(selectedDate);
+      renderMonthlySummary(selectedMonth);
+    }
+
+    // Load sample data for quick testing
+    function loadSampleData() {
+      const todayStr = document.getElementById('entryDate').value;
+      const weekDates = getMonToFriDates(todayStr);
+      const records = loadRecords();
+
+      const samples = [
+        { oldCardiac: 4, newCardiac: 2, oldPulmonary: 3, newPulmonary: 1, oldPrehab: 2, newPrehab: 1, education: 2 },
+        { oldCardiac: 5, newCardiac: 1, oldPulmonary: 2, newPulmonary: 2, oldPrehab: 3, newPrehab: 0, education: 1 },
+        { oldCardiac: 3, newCardiac: 2, oldPulmonary: 4, newPulmonary: 1, oldPrehab: 1, newPrehab: 2, education: 3 },
+        { oldCardiac: 6, newCardiac: 1, oldPulmonary: 3, newPulmonary: 0, oldPrehab: 2, newPrehab: 1, education: 2 },
+        { oldCardiac: 4, newCardiac: 0, oldPulmonary: 2, newPulmonary: 1, oldPrehab: 2, newPrehab: 1, education: 1 }
+      ];
+
+      weekDates.forEach((d, idx) => {
+        records[formatDateLocal(d)] = samples[idx];
+      });
+
+      saveRecords(records);
+      loadDateIntoForm(todayStr);
+      refreshAll();
+      showToast('Sample Mon–Fri data loaded!');
+    }
+
+    // Initialize application on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', () => {
+      const today = new Date();
+      const todayStr = formatDateLocal(today);
+      const currentMonthStr = todayStr.slice(0, 7);
+
+      const dateInput = document.getElementById('entryDate');
+      const monthInput = document.getElementById('summaryMonth');
+
+      dateInput.value = todayStr;
+      monthInput.value = currentMonthStr;
+
+      // Bind slider & input live updates
+      document.querySelectorAll('.emoji-slider-input, #newCardiac, #newPulmonary, #newPrehab').forEach(el => {
+        el.addEventListener('input', updateFormLiveReadouts);
+      });
+
+      // Changing date loads existing entry & updates Weekly Report
+      dateInput.addEventListener('change', () => {
+        if (!dateInput.value) return;
+        loadDateIntoForm(dateInput.value);
+        renderWeeklyReport(dateInput.value);
+      });
+
+      // Changing month updates Monthly Summary
+      monthInput.addEventListener('change', () => {
+        if (!monthInput.value) return;
+        renderMonthlySummary(monthInput.value);
+      });
+
+      // Form Save / Update Entry
+      document.getElementById('dataForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const selectedDate = dateInput.value;
+        if (!selectedDate) {
+          showToast('Please select a valid date.', true);
+          return;
+        }
+
+        const records = loadRecords();
+        const isUpdate = Boolean(records[selectedDate]);
+
+        records[selectedDate] = {
+          oldCardiac: Number(document.getElementById('oldCardiac').value) || 0,
+          newCardiac: Math.max(0, Number(document.getElementById('newCardiac').value) || 0),
+          oldPulmonary: Number(document.getElementById('oldPulmonary').value) || 0,
+          newPulmonary: Math.max(0, Number(document.getElementById('newPulmonary').value) || 0),
+          oldPrehab: Number(document.getElementById('oldPrehab').value) || 0,
+          newPrehab: Math.max(0, Number(document.getElementById('newPrehab').value) || 0),
+          education: Number(document.getElementById('education').value) || 0
+        };
+
+        saveRecords(records);
+        loadDateIntoForm(selectedDate);
+        refreshAll();
+        showToast(isUpdate ? `Updated record for ${selectedDate}` : `Saved record for ${selectedDate}`);
+      });
+
+      // Delete Entry for selected date
+      document.getElementById('btnDeleteEntry').addEventListener('click', () => {
+        const selectedDate = dateInput.value;
+        const records = loadRecords();
+        if (records[selectedDate]) {
+          delete records[selectedDate];
+          saveRecords(records);
+          loadDateIntoForm(selectedDate);
+          refreshAll();
+          showToast(`Deleted record for ${selectedDate}`);
+        }
+      });
+
+      // Sample Data button
+      document.getElementById('btnSampleData').addEventListener('click', loadSampleData);
+
+      // Export JSON backup
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const records = loadRecords();
+        const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `crp-statistics-backup-${formatDateLocal(new Date())}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Exported JSON backup!');
+      });
+
+      // Import JSON backup
+      document.getElementById('inputImportJson').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+              throw new Error('Invalid JSON structure');
+            }
+            const existing = loadRecords();
+            const merged = { ...existing, ...parsed };
+            saveRecords(merged);
+            loadDateIntoForm(dateInput.value);
+            refreshAll();
+            showToast('Imported JSON data successfully!');
+          } catch (err) {
+            console.error(err);
+            showToast('Invalid JSON file. Import cancelled.', true);
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Prepare Email (mailto)
+      document.getElementById('btnPrepareEmail').addEventListener('click', () => {
+        const monthStr = monthInput.value;
+        const monthLabel = formatMonthLabel(monthStr);
+        const subject = encodeURIComponent(`CRP Monthly Summary - ${monthLabel}`);
+        const body = encodeURIComponent(buildSummaryText(monthStr));
+        window.location.href = `mailto:${TARGET_EMAIL}?subject=${subject}&body=${body}`;
+      });
+
+      // Copy Summary Text (using execCommand for iframe compatibility)
+      document.getElementById('btnCopySummary').addEventListener('click', () => {
+        const text = buildSummaryText(monthInput.value);
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          showToast('Monthly summary copied to clipboard!');
+        } catch (err) {
+          showToast('Could not copy text.', true);
+        }
+        document.body.removeChild(textarea);
+      });
+
+      // Initial render
+      loadDateIntoForm(todayStr);
+      refreshAll();
+    });
+  </script>
+</body>
+</html>
